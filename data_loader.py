@@ -922,3 +922,170 @@ def get_team_player_display_names(team_name, lineups_df):
             display_names[player_name] = player_name
     
     return display_names
+
+def calculate_team_efficiency(passes_euro, lineups, team_name):
+    """
+    Calculate network efficiency for a team across the tournament
+    Network efficiency measures how well the network can exchange information
+    """
+    import networkx as nx
+    
+    # Get all passes for this team across the tournament
+    team_passes = passes_euro[passes_euro['team'] == team_name]
+    
+    if team_passes.empty:
+        return 0
+    
+    # Get players who played the most minutes (regular starters)
+    player_minutes = {}
+    for player in team_passes['player'].dropna().unique():
+        minutes = calculate_minutes_played(team_passes, player)
+        player_minutes[player] = minutes
+    
+    # Get top 11 players by minutes played
+    starting_11 = sorted(player_minutes.keys(), key=lambda x: player_minutes[x], reverse=True)[:11]
+    
+    if len(starting_11) < 11:
+        return 0
+    
+    # Calculate pass counts between players
+    pass_counts = calculate_pass_counts(team_passes, starting_11)
+    
+    if not pass_counts:
+        return 0
+    
+    # Create network graph with proper node handling
+    G = nx.DiGraph()
+    
+    # First add all nodes
+    for player in starting_11:
+        G.add_node(player)
+    
+    # Then add edges with weights
+    edges_added = 0
+    for (passer, recipient), count in pass_counts.items():
+        if count >= 5:  # Minimum threshold for meaningful connection
+            # Ensure both nodes exist
+            if passer in starting_11 and recipient in starting_11:
+                G.add_edge(passer, recipient, weight=count)
+                edges_added += 1
+    
+    # Check if we have a meaningful network
+    if edges_added == 0 or len(G.nodes()) < 2:
+        return 0
+    
+    try:
+        # For disconnected graphs, calculate efficiency differently
+        if not nx.is_strongly_connected(G):
+            # Convert to undirected for efficiency calculation
+            G_undirected = G.to_undirected()
+            
+            # Calculate global efficiency on the largest connected component
+            if len(G_undirected.nodes()) > 0:
+                largest_cc = max(nx.connected_components(G_undirected), key=len)
+                if len(largest_cc) >= 2:
+                    G_largest = G_undirected.subgraph(largest_cc)
+                    efficiency = nx.global_efficiency(G_largest)
+                    return efficiency * 100  # Convert to percentage
+                else:
+                    return 0
+        else:
+            # Graph is strongly connected, calculate efficiency directly
+            efficiency = nx.global_efficiency(G)
+            return efficiency * 100  # Convert to percentage
+            
+    except Exception as e:
+        # If efficiency calculation fails, use a simpler metric
+        # Calculate average degree centrality as a proxy
+        try:
+            centralities = nx.degree_centrality(G)
+            avg_centrality = sum(centralities.values()) / len(centralities) if centralities else 0
+            return avg_centrality * 100
+        except:
+            return 0
+
+def calculate_all_team_efficiencies(passes_euro, lineups, euro_matches):
+    """Calculate efficiency for all teams in the tournament"""
+    all_teams = euro_matches['home_team'].unique().tolist()
+    all_teams.extend(euro_matches['away_team'].unique().tolist())
+    all_teams = list(set(all_teams))
+    
+    team_efficiencies = {}
+    for team in all_teams:
+        efficiency = calculate_team_efficiency(passes_euro, lineups, team)
+        team_efficiencies[team] = efficiency
+    
+    return team_efficiencies
+
+def calculate_team_win_loss_ratios(euro_matches):
+    """Calculate win-loss ratio for all teams"""
+    team_stats = {}
+    
+    # Initialize stats for all teams
+    all_teams = euro_matches['home_team'].unique().tolist()
+    all_teams.extend(euro_matches['away_team'].unique().tolist())
+    all_teams = list(set(all_teams))
+    
+    for team in all_teams:
+        team_stats[team] = {'wins': 0, 'losses': 0, 'draws': 0}
+    
+    # Calculate wins, losses, draws
+    for _, match in euro_matches.iterrows():
+        home_team = match['home_team']
+        away_team = match['away_team']
+        home_score = match['home_score']
+        away_score = match['away_score']
+        
+        if home_score > away_score:
+            team_stats[home_team]['wins'] += 1
+            team_stats[away_team]['losses'] += 1
+        elif away_score > home_score:
+            team_stats[away_team]['wins'] += 1
+            team_stats[home_team]['losses'] += 1
+        else:
+            team_stats[home_team]['draws'] += 1
+            team_stats[away_team]['draws'] += 1
+    
+    # Calculate win-loss ratios
+    win_loss_ratios = {}
+    for team, stats in team_stats.items():
+        total_decisive = stats['wins'] + stats['losses']
+        if total_decisive > 0:
+            win_loss_ratios[team] = stats['wins'] / total_decisive
+        else:
+            win_loss_ratios[team] = 0.5  # If no wins or losses, neutral ratio
+    
+    return win_loss_ratios
+
+def calculate_team_xg_differences(shots_euro, euro_matches):
+    """Calculate xG difference (xG for - xG against) for all teams"""
+    team_xg_stats = {}
+    
+    # Initialize stats for all teams
+    all_teams = euro_matches['home_team'].unique().tolist()
+    all_teams.extend(euro_matches['away_team'].unique().tolist())
+    all_teams = list(set(all_teams))
+    
+    for team in all_teams:
+        team_xg_stats[team] = {'xg_for': 0, 'xg_against': 0}
+    
+    # Calculate xG for and against for each team
+    for _, shot in shots_euro.iterrows():
+        shooting_team = shot['team']
+        opponent_team = shot['opponent_team']
+        xg_value = shot.get('shot_statsbomb_xg', 0)
+        
+        if pd.notna(xg_value) and shooting_team in team_xg_stats:
+            # Add to shooting team's xG for
+            team_xg_stats[shooting_team]['xg_for'] += xg_value
+            
+            # Add to opponent team's xG against
+            if opponent_team in team_xg_stats:
+                team_xg_stats[opponent_team]['xg_against'] += xg_value
+    
+    # Calculate xG differences
+    xg_differences = {}
+    for team, stats in team_xg_stats.items():
+        xg_differences[team] = stats['xg_for'] - stats['xg_against']
+    
+    return xg_differences

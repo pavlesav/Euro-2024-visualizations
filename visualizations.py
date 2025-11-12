@@ -352,8 +352,8 @@ def plotly_penalty_map_center_only(
         name='Shots',
     ))
 
-    # Add legend as annotations inside the graphic (top left corner)
-    legend_x = x_left + 0.3
+    # Add legend as annotations inside the graphic (top right corner)
+    legend_x = x_right - 3.5  # Position from right edge
     legend_y1 = y_top - 0.3
     legend_y2 = legend_y1 - 0.45
     legend_y3 = legend_y2 - 0.45
@@ -400,15 +400,18 @@ def plotly_penalty_map_center_only(
         opacity=1,
     )
 
-    # Calculate dynamic width and height based on geometry
+    # Calculate dynamic width and height based on geometry with improved margins
+    margin_x = 0.5  # Add horizontal margin
+    margin_y = 0.2  # Add vertical margin
+    
     fig_width = int((x_right - x_left) * 300)
     fig_height = int((y_top - y_bottom) * 60)
     fig.update_layout(
         title=None,
         plot_bgcolor=PITCH_BG,
         paper_bgcolor=PITCH_BG,
-        xaxis=dict(showgrid=False, zeroline=False, visible=False, range=[x_left, x_right]),
-        yaxis=dict(showgrid=False, zeroline=False, visible=False, range=[y_bottom, y_top]),
+        xaxis=dict(showgrid=False, zeroline=False, visible=False, range=[x_left - margin_x, x_right + margin_x]),
+        yaxis=dict(showgrid=False, zeroline=False, visible=False, range=[y_bottom - margin_y, y_top + margin_y]),
         height=fig_height,
         width=fig_width,
         margin=dict(l=0, r=0, t=0, b=0),
@@ -1133,7 +1136,7 @@ def plot_player_heatmap(all_events, team_name_1, player_name_1, team_name_2, pla
         # Goals
         fig.add_shape(type="rect", x0=-1.5, y0=36, x1=0, y1=44, line=dict(color=line_color, width=2))
         fig.add_shape(type="rect", x0=120, y0=36, x1=121.5, y1=44, line=dict(color=line_color, width=2))
-        
+
         # Generate heatmap data
         x_bins = np.linspace(0, 120, 60)
         y_bins = np.linspace(0, 80, 40) 
@@ -1243,3 +1246,142 @@ def plot_player_heatmap(all_events, team_name_1, player_name_1, team_name_2, pla
     fig2 = create_single_heatmap(locations_df_2, player_name_2, team_name_2, 2)
     
     return fig1, fig2
+
+def plot_xg_diff_vs_efficiency(xg_differences, team_efficiencies, theme="green"):
+    """
+    Create a chart showing xG Difference vs Team Efficiency
+    Teams are sorted by xG difference on x-axis, efficiency is shown as height
+    """
+    import plotly.graph_objects as go
+    
+    # Combine data and sort by xG difference (descending - best teams on left)
+    team_data = []
+    for team in xg_differences.keys():
+        if team in team_efficiencies:
+            team_data.append({
+                'team': team,
+                'xg_difference': xg_differences[team],
+                'efficiency': team_efficiencies[team]
+            })
+    
+    # Sort by xG difference (descending)
+    team_data.sort(key=lambda x: x['xg_difference'], reverse=True)
+    
+    if not team_data:
+        return None
+    
+    teams = [d['team'] for d in team_data]
+    xg_differences_sorted = [d['xg_difference'] for d in team_data]
+    efficiencies = [d['efficiency'] for d in team_data]
+    
+    # Theme colors
+    if theme == "white":
+        bg_color = "#ffffff"
+        line_color = "#1f77b4"
+        text_color = "#2c3e50"
+        grid_color = "#e1e5e9"
+    elif theme == "black":
+        bg_color = "#000000"
+        line_color = "#58a6ff"
+        text_color = "#f0f6fc"
+        grid_color = "#30363d"
+    else:  # green
+        bg_color = "#042712"
+        line_color = "#ffd757"
+        text_color = "#ffffff"
+        grid_color = "rgba(255, 255, 255, 0.1)"
+    
+    fig = go.Figure()
+    
+    # Add efficiency line chart (without fill)
+    fig.add_trace(go.Scatter(
+        x=list(range(len(teams))),
+        y=efficiencies,
+        mode='lines+markers',
+        line=dict(color=line_color, width=3),
+        marker=dict(
+            size=8,
+            color=line_color,
+            line=dict(color=text_color, width=1)
+        ),
+        name='Efficiency',
+        hovertemplate='<b>%{text}</b><br>' +
+                     'xG Difference: %{customdata:.2f}<br>' +
+                     'Efficiency: %{y:.1f}%<extra></extra>',
+        text=teams,
+        customdata=xg_differences_sorted
+    ))
+    
+    # Add secondary y-axis for xG difference reference
+    fig.add_trace(go.Scatter(
+        x=list(range(len(teams))),
+        y=xg_differences_sorted,
+        mode='markers',
+        marker=dict(
+            size=6,
+            color='rgba(255, 0, 0, 0.6)',
+            symbol='diamond'
+        ),
+        name='xG Difference',
+        yaxis='y2',
+        hovertemplate='<b>%{text}</b><br>' +
+                     'xG Difference: %{y:.2f}<br>' +
+                     'Efficiency: %{customdata:.1f}%<extra></extra>',
+        text=teams,
+        customdata=efficiencies
+    ))
+    
+    fig.update_layout(
+        title=dict(
+            text="<b>xG Difference vs Network Efficiency</b>",
+            x=0.5,
+            y=0.95,
+            font=dict(size=18, color=text_color, family="Arial"),
+            xanchor="center"
+        ),
+        xaxis=dict(
+            title=dict(
+                text="Teams (Sorted by xG Difference)",
+                font=dict(color=text_color, size=12)
+            ),
+            tickmode='array',
+            tickvals=list(range(len(teams))),
+            ticktext=teams,
+            tickangle=45,
+            gridcolor=grid_color,
+            tickfont=dict(color=text_color, size=10)
+        ),
+        yaxis=dict(
+            title=dict(
+                text="Network Efficiency (%)",
+                font=dict(color=text_color, size=12)
+            ),
+            gridcolor=grid_color,
+            tickfont=dict(color=text_color, size=10),
+            side='left'
+        ),
+        yaxis2=dict(
+            title=dict(
+                text="xG Difference",
+                font=dict(color=text_color, size=12)
+            ),
+            overlaying='y',
+            side='right',
+            showgrid=False,
+            tickfont=dict(color=text_color, size=10)
+        ),
+        plot_bgcolor=bg_color,
+        paper_bgcolor=bg_color,
+        height=400,
+        width=1000,
+        margin=dict(l=50, r=50, t=60, b=100),
+        legend=dict(
+            x=0.02,
+            y=0.98,
+            font=dict(color=text_color, size=12),
+            bgcolor="rgba(0,0,0,0)"
+        ),
+        hovermode='x unified'
+    )
+    
+    return fig

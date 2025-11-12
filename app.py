@@ -11,9 +11,11 @@ from data_loader import (
     calculate_tournament_xgchain,
     prepare_tournament_pass_network_data,
     get_player_display_name,
-    get_team_player_display_names
+    get_team_player_display_names,
+    calculate_all_team_efficiencies,
+    calculate_team_win_loss_ratios
 )
-from visualizations import plotly_penalty_map_center_only, plot_pass_network_plotly, plot_player_radar_chart, plot_player_heatmap
+from visualizations import plotly_penalty_map_center_only, plot_pass_network_plotly, plot_player_radar_chart, plot_player_heatmap, plot_xg_diff_vs_efficiency
 
 # --- Data Loading ---
 st.set_page_config(layout="wide")
@@ -24,7 +26,7 @@ shots_euro, euro_matches, passes_euro, lineups, euro_groups, all_events, fifty_f
 with st.sidebar:
     st.markdown("# Euro 2024 Analysis")
     
-    view_option = st.radio("Select View", ["Shot Map", "Pass Network", "Player Analysis"])
+    view_option = st.radio("Select View", ["Pass Network", "Player Analysis", "Shot Map"])
     
     theme = st.selectbox("Theme", ["green", "white", "black"])
 
@@ -370,6 +372,31 @@ elif view_option == "Pass Network":
                     st.markdown(f"<div style='text-align:left;'></b> #{min_player_jersey} {min_player_nickname}<br><b>Min:</b> {min_xg:.2f}</div>", unsafe_allow_html=True)
     else:
         st.info("Please select a team from the sidebar to view the pass network.")
+
+    # Add Win-Loss vs Efficiency chart at the bottom
+    st.markdown("---")
+    st.markdown("### Tournament Overview: Win-Loss Ratio vs Network Efficiency")
+    
+    # Calculate data for all teams
+    team_efficiencies = calculate_all_team_efficiencies(passes_euro, lineups, euro_matches)
+    win_loss_ratios = calculate_team_win_loss_ratios(euro_matches)
+    
+    # Create and display the chart
+    efficiency_fig = plot_xg_diff_vs_efficiency(win_loss_ratios, team_efficiencies, theme)
+    
+    if efficiency_fig:
+        st.plotly_chart(efficiency_fig, use_container_width=True, config={"displayModeBar": False})
+        
+        # Add explanation
+        st.markdown("""
+        **Chart Explanation:**
+        - **X-axis**: Teams sorted by win-loss ratio (best performing teams on the left)
+        - **Blue line**: Network efficiency - how well the team's pass network exchanges information
+        - **Red diamonds**: Win-loss ratio for reference
+        - Teams with high efficiency and high win-loss ratio had both effective tactics and good results
+        """)
+    else:
+        st.error("Could not generate efficiency chart due to insufficient data.")
 
 elif view_option == "Player Analysis":
     # Check if both players are selected
