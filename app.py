@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
-import matplotlib.pyplot as plt  # Ensure plt is imported for colormap functionality
+import matplotlib
+import matplotlib.pyplot as plt
 from data_loader import (
     load_data, 
     calculate_xgchain, 
@@ -246,7 +247,7 @@ if view_option == "Shot Map":
         
         # Center - larger goal visualization
         with center_col:
-            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
         
         # Right side stats
         with right_col1:
@@ -329,7 +330,7 @@ elif view_option == "Pass Network":
         with col2:
             st.markdown(f"### {selected_team} — Pass Network")
             if fig:
-                st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+                st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
         with col3:
             st.markdown("### xGChain")
@@ -359,7 +360,7 @@ elif view_option == "Pass Network":
                     max_player_nickname, max_player_jersey = get_player_info(max_player, team_lineup_info)
                     min_player_nickname, min_player_jersey = get_player_info(min_player, team_lineup_info)
 
-                    colormap = plt.cm.get_cmap('viridis', 256)
+                    colormap = matplotlib.colormaps['viridis'].resampled(256)
                     gradient = [colormap(i / 255) for i in range(256)]
                     gradient_colors = [f"rgba({int(c[0]*255)}, {int(c[1]*255)}, {int(c[2]*255)}, 1)" for c in gradient]
 
@@ -385,7 +386,7 @@ elif view_option == "Pass Network":
     efficiency_fig = plot_xg_diff_vs_efficiency(win_loss_ratios, team_efficiencies, theme)
     
     if efficiency_fig:
-        st.plotly_chart(efficiency_fig, use_container_width=True, config={"displayModeBar": False})
+        st.plotly_chart(efficiency_fig, width="stretch", config={"displayModeBar": False})
         
         # Add explanation
         st.markdown("""
@@ -455,7 +456,7 @@ elif view_option == "Player Analysis":
                 
                 if fig:
                     st.markdown(chart_title)
-                    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key="radar_comparison")
+                    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key="radar_comparison")
                 else:
                     st.error("Could not generate radar chart for these players.")
             else:
@@ -518,10 +519,10 @@ elif view_option == "Player Analysis":
             col_heat1, col_heat2 = st.columns(2)
             
             with col_heat1:
-                st.plotly_chart(fig1, use_container_width=True, config={"displayModeBar": False}, key="heatmap_player_1")
+                st.plotly_chart(fig1, width="stretch", config={"displayModeBar": False}, key="heatmap_player_1")
             
             with col_heat2:
-                st.plotly_chart(fig2, use_container_width=True, config={"displayModeBar": False}, key="heatmap_player_2")
+                st.plotly_chart(fig2, width="stretch", config={"displayModeBar": False}, key="heatmap_player_2")
         else:
             st.warning("No location data available for heatmap comparison.")
     else:
